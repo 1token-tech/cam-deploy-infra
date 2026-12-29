@@ -21,13 +21,16 @@ EOF
     printf 'ID=ubuntu\nVERSION_ID=24.04\n' > "$BATS_TEST_TMPDIR/os-release"
     sed 's|^\. /etc/os-release$|. "$BATS_TEST_TMPDIR/os-release"|' \
         "$BATS_TEST_DIRNAME/../infra.sh" > "$BATS_TEST_TMPDIR/infra.sh"
-    for tool in bash awk cat cmp; do
+    for tool in bash cat cmp; do
         ln -s "$(command -v "$tool")" "$MOCK_BIN/$tool"
     done
     mock_cmd dpkg 'echo "${ARCH:-amd64}"'
     mock_cmd dpkg-query '
         if [[ $# == 2 ]]; then
             [[ -z "$BROKEN_DPKG" ]] || exit 2
+            echo "docker-ce config-files"
+            echo "runc not-installed"
+            echo "docker-ce-cli-extra installed"
             echo "${PRESENT:-base-files} installed"
             exit 0
         fi
@@ -55,11 +58,10 @@ EOF
             fi
             ;;
           dockerd) [[ -z "$INVALID_CONFIG" ]] ;;
-          systemctl|apt-mark|install|chmod|curl|sysctl|usermod|chsh|cp|sed|/etc/init.d/chrony) ;;
+          systemctl|apt-mark|install|chmod|curl|sysctl|usermod|cp|sed|/etc/init.d/chrony) ;;
           *) exit 90 ;;
         esac'
     mock_cmd id 'echo "${CALLER:-deploy}"'
-    mock_cmd sysctl 'true'
     mock_cmd chronyc 'true'
 }
 
@@ -84,7 +86,7 @@ run_infra() {
     [ "$status" -eq 1 ]
     grep -Fq 'docker --host unix:///var/run/docker.sock info' "$TRACE"
     grep -Fq 'exec docker compose "$@"' "$BATS_TEST_TMPDIR/docker-compose"
-    grep -Fq 'usermod -aG docker deploy' "$TRACE"
+    grep -Fqx 'usermod -aG docker -s /bin/bash deploy' "$TRACE"
     python3 - "$BATS_TEST_TMPDIR/daemon.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as f:
@@ -100,11 +102,11 @@ PY
     run run_infra
     [ "$status" -eq 0 ]
     grep -Fqx 'Architectures: arm64' "$BATS_TEST_TMPDIR/docker.sources"
-    grep -Fqx 'usermod -aG docker ubuntu' "$TRACE"
+    grep -Fqx 'usermod -aG docker -s /bin/bash ubuntu' "$TRACE"
 }
 
 @test "existing Docker or conflicting packages are left alone before apt or unhold" {
-    for pkg in docker.io docker-ce containerd containerd.io runc docker-compose-plugin; do
+    for pkg in docker.io containerd runc $(cut -d= -f1 "$EXPECTED"); do
         export PRESENT="$pkg"
         run run_infra
         [ "$status" -ne 0 ]
