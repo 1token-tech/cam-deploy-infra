@@ -22,8 +22,10 @@ This builds an Ubuntu 24.04 image with `shellcheck`, `bats`, `python3`,
 
 Run `bats tests/infra.bats` independently with Bash, Bats and Python 3.
 The installer runs with a restricted PATH, a fixture OS release and mocked sudo
-and dpkg calls. Tests check package pins, first-start ordering, protection of
-existing hosts, failure handling and the read-only verification command.
+and dpkg calls. Tests check package pins, `overlay2` selection before the first
+start, retries after interrupted installs, existing configuration, recovery
+after a chrony startup failure and the read-only verification command.
+They also check that reruns leave the running daemon and its storage driver alone.
 They do not install Docker or start a daemon. Test on a disposable Ubuntu 24.04
 VM before rollout.
 
