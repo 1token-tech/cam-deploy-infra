@@ -14,7 +14,7 @@ bash tests/lint.sh || lint_rc=$?
 
 echo
 echo "==> bats"
-bats tests/check_auth.bats || bats_rc=$?
+bats tests/check_auth.bats tests/infra.bats || bats_rc=$?
 
 echo
 echo "==> summary"
